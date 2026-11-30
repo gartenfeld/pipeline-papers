@@ -1,0 +1,70 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Icon?
+
+# latexmk output (see .latexmkrc)
+build/
+
+# Core LaTeX auxiliary files
+*.aux
+*.lof
+*.log
+*.lot
+*.fls
+*.out
+*.toc
+*.fmt
+*.fot
+*.cb
+*.cb2
+.*.lb
+
+# Intermediate documents
+*.dvi
+*.xdv
+*-converted-to.*
+
+# Bibliography (bibtex/biber)
+*.bbl
+*.bbl-SAVE-ERROR
+*.bcf
+*.bcf-SAVE-ERROR
+*.blg
+*-blx.aux
+*-blx.bib
+*.run.xml
+
+# latexmk / SyncTeX
+*.fdb_latexmk
+*.synctex
+*.synctex(busy)
+*.synctex.gz
+*.synctex.gz(busy)
+*.pdfsync
+
+# Common package aux files
+*.alg
+*.loa
+*.nav
+*.pre
+*.snm
+*.vrb
+*.soc
+*.loc
+*.cut
+*.spl
+*.ent
+*.lox
+
+# Editor / tool temp files
+*~
+*.swp
+*.swo
+.latexmkrc-user
+.texpadtmp
+TSWLatexianTemp*

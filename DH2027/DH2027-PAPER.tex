@@ -1,0 +1,307 @@
+%%
+%% DH2027 Long Paper draft (open review; target: 2,500--3,000 words).
+%% Word count includes captions and excludes references, table contents,
+%% appendices, and the Generative AI Disclosure.
+%% Suggested special-track designation: Technical Track (DHTech SIG) — confirm before submission.
+%%
+%% TeXCount directives matching DH2027 counting rules:
+%TC:macro \cite [option:ignore,ignore]
+%TC:macro \citep [option:ignore,ignore]
+%TC:macro \citet [option:ignore,ignore]
+%TC:macro \caption [option:ignore,text]
+%TC:envir table 0 1
+%TC:envir table* 0 1
+%TC:envir tabular [ignore] ignore
+%TC:envir displaymath 0 word
+%TC:envir math 0 word
+%TC:envir comment 0 0
+%%
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[round,authoryear]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+
+\newcommand{\keywords}[1]{\par\medskip\noindent\textbf{Keywords:} #1\par}
+
+\title{A Modular Digitisation Pipeline for Preparing Critical Editions}
+
+\input{authors}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Preparing a critical edition of a historical work requires comparing textual variations across editions. For large works with many editions, the task may become too laborious to tackle manually.
+This paper presents a modular digitisation and automation pipeline, illustrated with a working prototype, the Edition Reader, for undertaking such scholarly projects in the humanities.
+The pipeline ingests upstream page data containing layout geometry and OCR text, maps display to page images, supports various annotation tasks for page inventory, layout geometry, and text correction, automates logical structure assignment, and shortlists textual changes across editions for examination while retracing the digital text segments to page-image evidence.
+This paper describes its implementation in an ongoing critical-edition project of substantial scope: David Hume's \emph{History of England}, with field experts as users, and demonstrates that the modular pipeline approach can help historians get to interpretive work sooner while preserving traceable bibliography to source pages, and that the adaptable conceptual design can generalise to similar document-centric digital humanities projects.
+\end{abstract}
+
+\input{keywords}
+
+\section{Introduction}
+
+Many historical works pass through multiple editions of textual change.
+Scholars presenting a work as an evolving entity in intellectual history, \textit{i.e.} a critical edition, must source surviving versions, compare textual variations, and interpret editorial changes across time.
+Carried out manually, this work is slow, error-prone, and difficult to scale: examining a single revision requires locating rare copies, finding corresponding passages, and scanning printed lines by eye.
+For multi-volume works reprinted repeatedly, scholars have often devoted entire careers to a single text.
+
+David Hume's \emph{History of England} illustrates this scale.
+First issued in instalments in 1754, 1759, and 1762 in six volumes as \emph{The History of Great Britain}, then rearranged into eight volumes in 1763 and repeatedly reprinted thereafter, the work underwent thousands of authorial revisions culminating in the posthumous 1778 text.
+Alongside Hume's edits to copy text, appendices, and footnotes, reprinting introduced varied typesetting formats and artefacts across editions.
+Modern readers rely on diplomatic editions based on the final text, such as the Liberty Fund edition~\citep{hume1983liberty}, which lacks a critical apparatus.
+Frits van Holthoon's electronic edition~\citep{vanholthoon2000} attempted to record significant variants, but remained incomplete under manual collation.
+Automating the mechanical steps can save years of repetitive labour and let historians focus on interpreting textual change.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{pipeline-diagram.png}
+  \caption{The pipeline imports data from replaceable layout detection and OCR components, supports geometry and text correction, assigns structure, and provides edition comparison, close reading, and bibliographic tracing.}
+  \label{fig:pipeline}
+\end{figure}
+
+This paper presents a modular digitisation and automation pipeline, implemented as the working prototype Edition Reader, to support critical-edition preparation.
+Upstream computer vision provides page-level XML containing layout geometry and optical character recognition (OCR) text mapped to page images.
+Edition Reader imports those records into a relational workbench for verifying and correcting page inventory, geometry, text, and logical structure, applies automated text comparison across editions, and presents interfaces to browse candidate sites of variation and close-read passages in context while tracing every segment back to its printed line, page, and edition.
+The tool is currently in pilot use by intellectual historians preparing the first modern critical edition of Hume's \emph{History} for Oxford University Press.
+
+This paper makes three contributions.
+First, it describes a modular pipeline that converts upstream page data into versioned, editable layout and text objects shared by automated processing and human annotation.
+Second, it presents the Edition Reader workflow for page inventory, geometry and copytext correction, landmark alignment, pairwise and multi-edition comparison, and facsimile provenance.
+Third, it reports quantitative outputs from a full-chapter run across five aligned editions of the \emph{History of England}, illustrating both the utility and the structural edge cases of candidate-site generation.
+
+\section{Related Work}
+
+Empirical studies of historians' digital work show that scholarly inquiry links searching and reading with collecting, analysing, and writing, requiring an inspectable access point inside the primary document itself~\citep{korkeamaki2019interacting,kumpulainen2020historical}.
+For critical editors, that access point is a site of variation verifiable against the printed page.
+
+Existing digital-humanities tools address parts of this chain well while leaving a gap between raw extraction and multi-edition editorial comparison.
+Platforms such as \emph{Transkribus}~\citep{kahle2017transkribus} allow replaceable recognition models and standard XML exchange within a transcription workspace, but do not carry a corrected multi-volume corpus through structural alignment, variant grouping, and page-level bibliographic provenance.
+Conversely, collation tools usually assume clean, pre-encoded witnesses.
+\emph{CollateX} separates tokenisation, alignment, analysis, and visualisation while leaving interpretation to scholars~\citep{haentjensdekker2014collation}; the \emph{Versioning Machine} displays encoded versions beside page images~\citep{schreibman2003versioning}; and web-based TEI tools such as Juxta, LERA, and Variance Viewer support encoded-text collation~\citep{roeder2019collation}.
+At corpus scale, text-reuse methods such as \emph{Passim} detect reprinted passages across large collections~\citep{smith2015reprinted}, rather than resolving fine-grained intra-paragraph variants across editions of one revised work.
+
+Edition Reader bridges these stages by keeping imperfect OCR and layout outputs as correctable, versioned editorial objects and tracing downstream pairwise and apparatus views back to line-level facsimile boxes.
+For resource-constrained humanities teams working across uneven archival scans and licensing regimes, decoupled stages make it practical to adopt stronger upstream models or adapt comparison views without rebuilding the entire infrastructure.
+
+\section{Method: Pipeline Design}
+
+As shown in Figure~\ref{fig:pipeline}, the pipeline treats historical digitisation as a graph of replaceable components rather than a monolithic conversion from page images to plain text.
+Upstream components ingest page images of varying quality—from digitised microfilms to library photography—and perform pre-processing, layout detection, line detection, and OCR to output one XML file per page mapped to its facsimile.
+Developed with computer-vision collaborators, these upstream components can be swapped as models improve or extended with geometric correction, image normalisation, and binarisation, eventually accommodating archival mobile captures.
+
+Edition Reader imports the page images and XML-derived structures and persists pages, layout regions, and text lines as relational objects.
+Crucially, imported machine output stays distinct from human edits: the initial import is stored as a system state, and every subsequent textual or geometric adjustment is recorded as an attributed edit.
+Downstream scholarly interfaces read from this curated layer, allowing upstream computer vision, the data workbench, and editorial views to evolve independently while remaining interoperable.
+
+Modularity also adapts the workflow to differing accuracy thresholds.
+A critical edition of Hume's \emph{History} demands near-complete textual accuracy so that reported differences reflect historical editions rather than OCR errors, whereas exploratory digital-humanities inquiries (\textit{e.g.} tracking aggregate spelling trends) tolerate higher noise.
+Because intermediate assets are versioned and interoperable, data cleaning can combine NLP heuristics with manual annotation, and automated post-correction modules can be substituted once they meet a project's threshold.
+Downstream, the same curated corpus supports diverse scholarly questions—whether tracing text-reuse ``overlaps'' across books or examining editorial ``gaps'' and mutations across editions—through interfaces refined iteratively with historians.
+
+\section{Edition Reader Workflow}
+
+Edition Reader implements this pipeline end to end for the Hume critical-edition project, spanning six to eight volumes per set and up to fourteen editions with printed variants.
+Table~\ref{tab:pipeline-stages} summarises the stages from upstream page data to historian review.
+
+\begin{table}[t]
+  \centering
+  \caption{Edition Reader pipeline stages, persistent outputs, and scholarly purpose.}
+  \label{tab:pipeline-stages}
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.37\textwidth}>{\raggedright\arraybackslash}p{0.35\textwidth}@{}}
+    \toprule
+    Stage & Output & Scholarly purpose \\
+    \midrule
+    Upstream OCR/CV & Page-level XML with geometry and text & Traceable facsimile evidence \\
+    Data import & Editable page, region, line, and text records & Stable working corpus \\
+    Page inventory & Reconciled page order and printed numbers & Accurate bibliographical pagination \\
+    Correction & Verified line geometry and copy text & High accuracy for text comparison \\
+    Landmarks & Comparable chapters, sections, and paragraphs & Logical alignment across editions \\
+    Comparison & Pairwise diffs and candidate variation sites & Historian review and interpretation \\
+    Back-linking & Text segment mapped to facsimile line boxes & Verifiable page-level provenance \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Ingest and page inventory.}
+Page images come from McGill University Library photographs via the Internet Archive and Gale's Eighteenth Century Collections Online (ECCO) microfilms.
+Images and XML files are organised by volume keys in S3-compatible object storage, verified for sequence consistency, and imported into relational records covering volumes, pages, layout regions (paragraphs, footnotes, headings, page numbers, marginalia, catchwords), lines, and edit history.
+In the page-inventory view, annotators verify OCR page numbers, remove duplicate scans, record \emph{recte} numbers where eighteenth-century printers misnumbered pages, and flag skipped scans.
+
+\textbf{Geometry and copytext correction.}
+Depending on scan quality and the upstream model, a volume can contain hundreds of missing, duplicated, or misread lines that must be corrected before differences can be attributed to an edition.
+In the geometry view, numbered region and line boxes overlay the facsimile so annotators can drag misplaced boundaries, split double-height detections, drop artefacts, or add missed lines.
+In the copytext view, selecting a line displays its OCR string beside a cropped image of that printed line; corrections are saved without overwriting the original imported value.
+
+\textbf{Structural alignment.}
+To compare editions like for like, landmarks nest text lines into chapters, sections, and paragraphs—abstract work units manifesting across different page layouts in each edition.
+An automated first pass applies eighteenth-century print heuristics: paragraphs open on a new line with a capitalised first word, sections follow vertical gaps and optional headings, and chapters start on a new page with a table-of-contents region.
+Annotators verify boundaries and link chapters and paragraphs to the 1778 lemma text (Figure~\ref{fig:align}).
+Where an edition splits or merges a paragraph relative to the lemma, an inline positional marker defines a pseudo-paragraph so part of one paragraph aligns to a whole paragraph elsewhere.
+Comparison relies strictly on these links; unlinked witness paragraphs are omitted.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.90\textwidth]{align-paragraphs.png}
+  \caption{Paragraph alignment linking Chapter~I across the 1778 lemma and the 1762 edition via central correspondence controls.}
+  \label{fig:align}
+\end{figure}
+
+\textbf{Pairwise and multi-edition comparison.}
+Within each aligned paragraph, end-of-line break hyphens are dropped (keeping genuine compound hyphens) and trusted line strings are joined into running text while retaining character-to-line offsets.
+Two procedures then serve distinct scholarly tasks.
+
+The \emph{pairwise text} view compares two editions side by side (Figure~\ref{fig:diff}).
+Each paragraph is split into sentence-like blocks, separating high-overlap sentences from substantial divergences.
+High-overlap sentences are aligned word by word with character-level highlighting inside substitutions (keeping spelling, punctuation, and long~s visible), while unmatched sentences remain whole blocks as additions, omissions, or unequal pairs rather than forcing noisy word diffs across rewritten prose.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.90\textwidth]{diff-sentences.png}
+  \caption{Pairwise comparison of a Charles~I passage between 1762 and 1778: high-overlap sentences show local highlights while larger divergences stay whole blocks.}
+  \label{fig:diff}
+\end{figure}
+
+The \emph{critical apparatus} view aligns every linked witness independently to one lemma paragraph (Figure~\ref{fig:candidate}).
+Insertions, deletions, and replacements become intervals on the lemma; long-s-only replacements are excluded, while other wording, spelling, and case changes are kept.
+Nearby intervals are grouped into one candidate site unless separated by a clause or sentence break, with shared boundary words trimmed into brief locating context.
+Each site records every aligned edition's reading—including agreements and omissions—for searching and filtering.
+The list supports historian review rather than replacing editorial judgement on authorial versus accidental variation.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{candidate-facsimile.png}
+  \caption{Multi-edition apparatus view showing candidate variation sites alongside stacked line-level facsimile snippets across the 1778--1754 editions.}
+  \label{fig:candidate}
+\end{figure}
+
+\textbf{Traceability and corpus reuse.}
+Both views render pre-computed spans and trace every digital segment back to parallel bounding boxes on the source page images, enabling close reading in context while preserving bibliographic provenance.
+Because the corrected corpus stays decoupled from individual interfaces, it can also be linked externally—for instance, auditing modern diplomatic texts such as Hume Texts Online~\citep{humetextsonline} against verified historical witnesses.
+
+\section{Case Study Results: Chapter LV Across Five Editions}
+
+To demonstrate completed outputs and structural edge cases on live project data, this section reports an example run over Chapter~LV (the reign of Charles~I), where five editions share aligned structural nodes: 1754, 1762, 1763, 1773, and the 1778 lemma (Table~\ref{tab:chapter}).
+
+\begin{table}[t]
+  \centering
+  \caption{Chapter~LV scale across five aligned editions (1778 is the lemma).}
+  \label{tab:chapter}
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}rrr@{}}
+    \toprule
+    Edition & Paragraphs & Sentences & Words \\
+    \midrule
+    1754 & 113 & 717 & 20,424 \\
+    1762 & 112 & 708 & 20,376 \\
+    1763 & 112 & 701 & 20,159 \\
+    1773 & 113 & 699 & 20,210 \\
+    1778 (lemma) & 110 & 673 & 19,676 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Pairwise comparison.}
+Comparing 1754 against 1778 yields 109 aligned paragraph pairs (one 1778 and four 1754 paragraphs lack counterparts), producing 679 high-overlap sentence rows, eight sentences unique to 1778, 43 unique to 1754, and two unequal block pairs (Table~\ref{tab:pairwise}).
+High-overlap rows report 590 words only in 1754, 568 only in 1778, and 1,055 substitutions: 22 differing only by long~s, 183 only by capitalisation, and 850 by other spelling or wording.
+The 1754 counts in Table~\ref{tab:pairwise} sum to 20,425 (one above Table~\ref{tab:chapter}) because splitting a fused sentence restores a space absent in the joined string.
+
+\begin{table}[t]
+  \centering
+  \caption{High-overlap and large-divergence word counts in the 1754--1778 pairwise run.}
+  \label{tab:pairwise}
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.28\textwidth}rr@{}}
+    \toprule
+    Edition & High overlaps & Large divergence \\
+    \midrule
+    1754 & 19,278 (94.4\%) & 1,147 (5.6\%) \\
+    1778 (lemma) & 19,337 (98.3\%) & 339 (1.7\%) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Multi-edition candidate sites.}
+Every lemma paragraph links to at least one witness.
+Alignment against 1778 produces 6,741 hard change pairs (setting aside 165 long-s-only replacements), which grouping condenses into 2,398 candidate sites (Table~\ref{tab:apparatus}): a median of 14 per paragraph, placing 3,127 of the lemma's 19,676 words (15.9\%) inside site cores.
+At the opening site, 1778 reads \emph{Scots}, 1754 reads \emph{Scotch}, and 1762, 1763, and 1773 agree with 1778—illustrating the structured form of an entry without substituting for historical interpretation.
+
+\begin{table}[t]
+  \centering
+  \caption{Lemma--edition differences transformed into candidate variation sites in Chapter~LV across all five editions.}
+  \label{tab:apparatus}
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.62\textwidth}r@{}}
+    \toprule
+    Measure & Output \\
+    \midrule
+    Hard lemma--edition change pairs & 6,741 \\
+    Long-s-only replacements excluded & 165 \\
+    Grouped candidate sites & 2,398 \\
+    Modification sites & 1,364 (56.9\%) \\
+    Deletion in lemma & 791 (33.0\%) \\
+    Lemma wording absent as a block & 243 (10.1\%) \\
+    Median sites per lemma paragraph & 14 \\
+    Lemma words inside site cores & 3,127 / 19,676 (15.9\%) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Structural edge case.}
+The distribution highlights how alignment granularity shapes output.
+One link pairs a 62-word 1778 paragraph (``The pulpits likewise were called in aid'') with 292 words in 1754 and 252 words in 1762 and 1763 (only 1773 matches at 62 words).
+Because the apparatus does not re-split an aligned paragraph, the extra prose fragments into 610 sites—604 deletions in the lemma, accounting for most of the chapter's 791 lemma deletions.
+Excluding that single link reduces the mean from 21.8 to 16.4 sites per paragraph and the maximum from 610 to 68.
+Pairwise comparison, by contrast, leaves those extra sentences intact as whole blocks (accounting for most of the 1,147 large-divergence words in 1754).
+A further 725 sites carry a lemma core matching every linked witness once long~s is excluded (644 lemma deletions, including the 604 above, plus 81 cores tightened until no difference remained).
+The two comparison views are therefore complementary, and each candidate site serves as an inspectable prompt rather than an automated verdict of disagreement.
+
+\section{Discussion}
+
+Although Hume's \emph{History} is unusual in scale, the workflow pattern recurs across document-based humanities projects: gather scans under uneven archival constraints, extract geometry and text, verify and align witnesses, compare readings, and preserve facsimile links.
+Decoupling upstream recognition, versioned annotation, and downstream tools allows smaller projects to adapt components to local resources and accuracy thresholds without building monolithic software.
+
+\textbf{Future work: machine-mediated corpus inquiry.}
+Structured, provenance-linked records also open a grounded avenue for human--AI interaction in the humanities.
+Rather than relying on language models as free-form next-token generators that produce plausible but unverified prose, future extensions may let historians pose natural-language questions that coding agents translate into versioned, debuggable scripts executed against verified corpus and apparatus data.
+Shared as modular routines, such scripts can apply established digital-humanities methods laterally across works or longitudinally as editions are corrected while keeping every output auditable to source pages.
+Content-based alignment such as \emph{Passim}~\citep{smith2015reprinted} may likewise supplement heuristic structural matching where editions undergo heavy rearrangement.
+
+\textbf{Limitations and constraints.}
+Image quality, layout detection, and OCR accuracy directly determine manual correction load, and correction across the wider Hume corpus remains uneven.
+The chapter evaluation uses existing paragraph links and does not yet measure precision or recall against an independent manual collation, nor have the heuristics been tested on other typographies or non-English print conventions.
+Licensing also constrains redistribution: scans combine open collections (McGill via the Internet Archive) with licensed microfilm archives (ECCO), so external adopters must supply lawfully licensed images.
+Above all, automation does not replace historians: judging which variants are historically meaningful remains human scholarly work.
+
+\section{Conclusion}
+
+The Hume \emph{History of England} case demonstrates that a modular digitisation pipeline can carry historical page images through layout and copytext correction, structural alignment, and complementary pairwise and multi-edition comparison while preserving line-level facsimile provenance.
+Organising scholarly infrastructure around interoperable, versioned components lets humanities projects adopt stronger upstream models without discarding prior annotation or rebuilding downstream tools, helping historians move from mechanical collation to interpretive work sooner.
+
+\section*{Reproducibility and Open Artefacts}
+Prototype code and data schemas for the Edition Reader are available from the authors for reference by researchers adapting the pipeline to other document-centric humanities projects.
+Because source facsimiles span public-domain and licensed collections (McGill University Library via the Internet Archive and Gale ECCO), adopters supply their own source scans.
+
+%TC:ignore
+\section*{Generative AI Disclosure}
+Generative AI tools were used during manuscript preparation for LaTeX templating, formatting, and stylistic checks.
+All scholarly arguments, technical descriptions, quantitative chapter figures, citations, and submitted prose were authored or verified manually by the authors.
+%TC:endignore
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
