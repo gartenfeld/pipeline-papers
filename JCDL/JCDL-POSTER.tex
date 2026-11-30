@@ -1,0 +1,225 @@
+\documentclass[12pt]{article}
+
+\usepackage[a3paper,portrait,margin=10mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{tabularx}
+
+\graphicspath{{figures/}}
+
+\definecolor{navy}{HTML}{17324D}
+\definecolor{blue}{HTML}{2F6B9A}
+\definecolor{teal}{HTML}{167D77}
+\definecolor{gold}{HTML}{C8922D}
+\definecolor{paper}{HTML}{FFFFFF}
+\definecolor{paleblue}{HTML}{EAF2F8}
+\definecolor{palegreen}{HTML}{E8F3EF}
+\definecolor{palegold}{HTML}{F7EEDB}
+\definecolor{ink}{HTML}{17212B}
+\definecolor{muted}{HTML}{52606D}
+
+\pagestyle{empty}
+\pagecolor{paper}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.3em}
+\setlength{\fboxsep}{2.8mm}
+\setlength{\emergencystretch}{1.5em}
+\setlist[enumerate]{leftmargin=1.45em,itemsep=0.14em,topsep=0.18em}
+\renewcommand{\familydefault}{\sfdefault}
+\color{ink}
+
+\newskip\sectionskip
+\setlength{\sectionskip}{2pt}
+\newlength{\colheight}
+
+\newcommand{\postersection}[1]{%
+  \par\vspace{\sectionskip}%
+  \noindent\colorbox{paleblue}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \color{navy}\bfseries\fontsize{17}{20}\selectfont #1%
+    }%
+  }%
+  \par\smallskip
+}
+
+\newcommand{\figcaption}[1]{%
+  {\color{muted}\fontsize{10.5}{13}\selectfont\itshape #1\par}%
+}
+
+\begin{document}
+\fontsize{12.5}{15}\selectfont
+
+\noindent\colorbox{paleblue}{%
+  \begin{minipage}{\dimexpr\textwidth-2\fboxsep\relax}
+    \color{navy}
+    {\bfseries\fontsize{26}{30}\selectfont
+      A Modular Digitisation Pipeline for Preparing Critical Editions\par}
+    \vspace{2mm}
+    {\fontsize{15}{19}\selectfont
+      David Rosson \quad Mikko Tolonen\par}
+    {\fontsize{12}{15}\selectfont
+      Department of Digital Humanities, University of Helsinki
+      \hfill October 2026\par}
+  \end{minipage}%
+}
+
+\vspace{4mm}
+\noindent\fcolorbox{teal}{palegreen}{%
+  \parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{%
+    {\bfseries\fontsize{15.5}{19}\selectfont Overview.}
+    Preparing a critical edition requires comparing textual variations across
+    editions, which becomes too laborious to do manually for large works. Edition
+    Reader, a working prototype of a modular pipeline, imports layout and OCR
+    data, supports correction and structural alignment, and shortlists textual
+    changes for historians to examine, while tracing each text segment back to
+    its page-image evidence.
+  }%
+}
+
+\postersection{From page images to traceable scholarly interpretation}
+\begin{center}
+  \includegraphics[width=0.98\textwidth]{pipeline-diagram.png}
+\end{center}
+\figcaption{\textbf{Pipeline overview.} Replaceable layout-detection and OCR
+components produce page-level XML; Edition Reader imports the data, supports
+geometry and text correction, assigns structure to the contents, and provides
+tools for edition comparison, close reading, and bibliographical tracing.}
+
+\par
+\setlength{\colheight}{\dimexpr\pagegoal-\pagetotal-\parskip+7pt\relax}
+\noindent
+\begin{minipage}[t][\colheight][s]{0.485\textwidth}
+\vspace{0pt}
+\setlength{\sectionskip}{0pt}%
+\postersection{Critical editions at scale}
+\setlength{\sectionskip}{0pt plus 1fill}
+Many historical works went through multiple editions of textual changes.
+Scholars who present such a work as an evolving entity, that
+is, as a critical edition, must source the surviving versions, compare them,
+and interpret the editorial changes across time. This work has traditionally
+been manual: a historian examining a single revision needs to locate rare
+original copies, find corresponding passages, and visually scan lines of text
+for variations. For works published many times over, the task is especially
+demanding and difficult to scale.
+
+\postersection{Case study: Hume's \emph{History of England}}
+Hume's \emph{History} first appeared in instalments in 1754, 1759, and 1762 as
+\emph{The History of Great Britain}, was rearranged into eight volumes in 1763,
+and went through multiple editions thereafter. Hume made thousands of changes
+in response to historical discourse, culminating in the posthumous 1778 text,
+while reprinting introduced further variation within each edition. The scale
+of the materials has so far prevented exhaustive manual collation. Edition
+Reader is currently in pilot use in a live editorial project,
+in which intellectual historians are preparing the first modern critical
+edition of the \emph{History} for Oxford University Press.
+
+\postersection{Three contributions}
+\begin{enumerate}
+  \item First, the work describes a modular pipeline that imports upstream page
+  data and produces editable layout and text objects that serve both machine
+  processing and human annotation.
+  \item Second, it presents the Edition Reader workflow for layout and text
+  correction, landmark assignment, text comparison, and scholarly review.
+  \item Third, it uses the \emph{History of England} project to show how such a
+  pipeline supports expert historians in a critical-edition workflow.
+\end{enumerate}
+
+\postersection{Modular pipeline design}
+The pipeline treats document digitisation as a sequence of components rather
+than as a single job that converts page images to OCR text. Upstream
+components perform image pre-processing, layout detection, line detection, and
+OCR, and produce page-level XML mapped to each page image; these components
+can be replaced as better models become available. A data workbench stores
+page, region, and line geometry and text as machine-operable objects, and
+downstream interfaces present the processed data as tools for historians, so
+that each part can improve at its own pace.
+
+The design also adapts to the accuracy each project requires. A critical
+edition needs text as close to fully correct as practical, whereas exploratory
+research may tolerate more errors; data preparation can thus rely on NLP
+techniques and heuristics, on human annotation, or on both.
+
+\postersection{Automation and scholarly judgement}
+\renewcommand{\arraystretch}{1.15}
+\noindent\begin{tabular}{@{}>{\centering\arraybackslash\bfseries}m{0.2\linewidth}
+  >{\raggedright\arraybackslash}m{0.76\linewidth}@{}}
+  Pipeline &
+  Imports and indexes page data, proposes structural segmentation, compares
+  aligned passages, groups differences into sites of variation, and preserves
+  links to page images. \\[0.35em]
+  Scholars &
+  Annotators correct geometry and text and verify structure; historians decide
+  which variations are significant and whether they are authorial or
+  accidental. \\
+\end{tabular}
+\par\vspace{0pt}
+\end{minipage}
+\hfill
+\begin{minipage}[t][\colheight][s]{0.485\textwidth}
+\vspace{0pt}
+\setlength{\sectionskip}{0pt}%
+\postersection{Edition comparison in context}
+\setlength{\sectionskip}{0pt plus 1fill}
+\vspace{-\parskip}\vspace{-\smallskipamount}\nointerlineskip
+\noindent\includegraphics[width=\linewidth,trim=0 206 0 246,clip]{screenshot-hume.png}\par
+\nointerlineskip\vspace{-\parskip}%
+\figcaption{\textbf{Edition Reader comparison view.} Candidate sites of
+variation within a selected paragraph appear alongside the facsimile evidence
+in each edition, so that historians can check every change against the page.}
+
+\postersection{Edition Reader workflow}
+\textbf{Ingest and inspection.}
+Page images come from McGill's library via the Internet Archive and from
+Gale's ECCO archive. Users examine each page image with its OCR text and the
+boxes of detected regions and lines.
+
+\textbf{Data correction.}
+Depending on scan quality and the model, a volume can contain hundreds of
+missing or misread lines. Annotators therefore correct the geometry and text of
+each page, so that the comparison results downstream are accurate.
+
+\textbf{Structural alignment.}
+Landmarks assign text lines to chapters, sections, and paragraphs, so that
+historians can compare the ``same'' passage across editions. Heuristics provide
+a first pass (e.g.\ a paragraph starts on a new line with an all-caps first
+word), and annotators then fix the edge cases.
+
+\textbf{Critical apparatus.}
+The aligned text is joined into flat strings and compared against a lemma
+edition, generally 1778. The resulting insertions, deletions, and mutations are
+grouped into sites of variation, which are indexed so that historians can
+search and filter them, e.g.\ to explore the ``big changes'' first.
+
+\textbf{Traceability.}
+Each text segment is traced back to bounding boxes on specific lines,
+pages, and copies of each edition, which preserves the chain of provenance and
+supports close reading of the surrounding context.
+
+\postersection{Reuse, limitations, and outlook}
+\textbf{Reuse.}
+Since each stage is a switchable component in a graph of data flow, the
+corrected corpus and its annotation labour can be reused for new tasks. For
+example, Hume Texts Online makes the Liberty Fund diplomatic edition, based on
+the 1778 text, available digitally, so the text of this commonly circulated
+edition can be readily compared against the corrected corpus.
+
+\textbf{Limitations.}
+Image quality and OCR performance affect all downstream work. For a
+high-stakes project, the goal is not to remove human effort but to organise
+computational assistance so that historians spend less time on repetitive
+labour and more on interpretation.
+
+\textbf{Outlook.}
+The concept can generalise to similar projects, since the workflow pattern is
+common: collect page images, process them into machine-readable data, correct
+and structure the text, compare differences, and link each text segment back
+to its page-image evidence, so that scholars can reach interpretive work sooner.
+\par\vspace{0pt}
+\end{minipage}
+
+\end{document}

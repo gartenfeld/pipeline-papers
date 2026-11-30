@@ -1,0 +1,202 @@
+%%
+%% Commands for TeXCount
+%TC:macro \cite [option:text,text]
+%TC:macro \citep [option:text,text]
+%TC:macro \citet [option:text,text]
+%TC:envir table 0 1
+%TC:envir table* 0 1
+%TC:envir tabular [ignore] word
+%TC:envir displaymath 0 word
+%TC:envir math 0 word
+%TC:envir comment 0 0
+%%
+\documentclass[sigconf,anonymous,review]{acmart}
+\usepackage{array}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+
+\setkeys{acmart.cls}{balance=false}
+
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+\setcopyright{acmlicensed}
+\copyrightyear{2026}
+\acmYear{2026}
+\acmDOI{}
+\acmConference[JCDL '26]{ACM/IEEE Joint Conference on Digital Libraries}{October 2026}{Dallas, TX, USA}
+\acmISBN{}
+
+\begin{document}
+\raggedbottom
+
+\title{A Modular Digitisation Pipeline for Preparing Critical Editions}
+
+% Authors / keywords: edit JCDL-METADATA.md, then run python3 sync-authors.py
+\input{authors}
+
+\begin{abstract}
+Preparing a critical edition of a historical work requires comparing textual variations across editions. For large works with many editions, the task may become too laborious to tackle manually.
+This paper presents a modular digitisation and automation pipeline, illustrated with a working prototype, the Edition Reader, for undertaking such scholarly projects in the humanities.
+The pipeline ingests upstream page data containing layout geometry and OCR text, maps display to page images, supports various annotation tasks for page inventory, layout geometry, and text correction, automates logical structure assignment, and shortlists textual changes across editions for examination while retracing the digital text segments to page-image evidence.
+This paper describes its implementation in an ongoing critical-edition project of substantial scope: David Hume's \emph{History of England}, with field experts as users, and demonstrates that the modular pipeline approach can help historians get to interpretive work sooner while preserving traceable bibliography to source pages, and that the adaptable conceptual design can generalise to similar document-centric digital humanities projects.
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+ <concept>
+  <concept_id>10002951.10003227.10003392</concept_id>
+  <concept_desc>Information systems~Digital libraries and archives</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10010405.10010469</concept_id>
+  <concept_desc>Applied computing~Arts and humanities</concept_desc>
+  <concept_significance>300</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10010405.10010497.10010500</concept_id>
+  <concept_desc>Applied computing~Document management</concept_desc>
+  <concept_significance>300</concept_significance>
+ </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Information systems~Digital libraries and archives}
+\ccsdesc[300]{Applied computing~Arts and humanities}
+\ccsdesc[300]{Applied computing~Document management}
+
+\input{keywords}
+
+\maketitle
+
+\section{Introduction}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=\textwidth]{pipeline-diagram.png}
+  \caption{The pipeline imports data from layout detection and OCR (replaceable components), supports geometry and text correction, assigns structure to contents, and provides tools for edition comparison, close reading, and bibliographic tracing.}
+  \Description{A workflow diagram with upstream page scans, layout OCR, and page XML feeding into Edition Reader stages for import, correction, landmarks, comparison, variation sites, historian review, and text-to-image tracing.}
+  \label{fig:pipeline}
+\end{figure*}
+
+Many historical works go through multiple editions of textual changes. 
+Scholars interested in presenting the work as an evolving entity to capture the nuances of intellectual history, \textit{i.e.} a critical edition, must source and compare the surviving versions and variations of the text, and make interpretations of the editorial changes across time.
+This process has traditionally been carried out with manual efforts, which can be time-consuming, error-prone, and difficult to scale.
+A historian examining a single revision needs to source rare original copies, find corresponding passages, and visually scan lines of text for variations.
+For works that were published multiple times, the task is especially demanding. 
+Indeed, some scholars have dedicated a whole lifetime to the study of one author, or just one significant work of that author.
+
+One notable example is David Hume's \emph{History of England}: the work circulated in multiple editions and formats, first published in instalments in 1754, 1759, and 1762 in six volumes as \emph{The History of Great Britain}, then rearranged into eight volumes in 1763, followed by multiple editions thereafter. Hume made thousands of changes at various times in response to historical discourse, culminating in the posthumous 1778 text.
+In addition to Hume's editing, which includes substantial changes to the copy text, appendices, footnotes, and other content, the reprinting also resulted in many versions of typesetting formats and artefacts within each edition.
+The sheer scale of the materials has previously thwarted any exhaustive manual collation.
+When a modern-day reader orders a copy of Hume's \emph{History}, the text available is generally a so-called scholarly or diplomatic edition (such as the Liberty Fund edition~\cite{hume1983liberty}) that is based on the last edition's text, which does not provide the scholarly apparatus for studying textual changes. While van Holthoon's electronic edition~\cite{vanholthoon2000} attempted to track significant variants, it was never completed, mostly due to the limitation of the traditional manual approach.
+Automating the mechanical tasks of this process can save years of repetitive labour and allow historians to focus on their core intellectual work: making interpretations of the textual changes.
+
+This paper presents the conceptual design of a modular digitisation and automation pipeline, implemented as a working prototype (for convenience's sake named "Edition Reader") that helps scholars prepare critical editions.
+Upstream computer vision work has enabled layout detection and text recognition, providing page-level XML input mappable to the page images.
+Edition Reader imports the page data, stores the layout and text as relational records to support annotation tasks of correcting and verifying the digital content and structure, then incorporates digital text processing to compare passages across editions automatically, and presents user interfaces for scholars to browse, search through, and zoom in on sites of textual variation for historian review and to perform "close-reading" within context on the page, while preserving traceable bibliographical details (\textit{i.e.} on which lines on which pages in which copies of which editions the variations were found) to document the provenance of the interpretive work. The tool is currently in pilot use, supporting a live editorial project in which intellectual historians are preparing the first modern critical edition of Hume's \emph{History} for Oxford University Press.
+
+This paper makes three contributions.
+First, it describes a modular pipeline that imports upstream page-data and produces editable digital layout and text objects that can be interfaced with both machine processing and human annotation.
+Second, it presents the Edition Reader workflow for layout and text correction, landmark assignment, text comparison, and scholarly review.
+Third, it uses the \emph{History of England} project to show how such a pipeline supports expert historians in a critical-edition workflow.
+
+\section{Method: Pipeline Design}
+The conceptual design of the pipeline, as shown in Figure~\ref{fig:pipeline}, treats document digitisation as a sequence of components rather than as a one-size-fits-all data processing job that converts page images to OCR text.
+Upstream components start with page images (often from diverse sources and technology, ranging from digitised microfilms to photo capture to digital scans, and of varying quality) and perform image pre-processing, layout detection, line detection, and OCR to produce page-level data in XML, mapped to the page image. 
+This part is built on work done by colleagues in computer vision. The components can be swapped as more performant state-of-the-art techniques and models come along, as they certainly have over the recent years with rapid development, and expanded to add, for example, geometric correction, image normalisation, and binarisation, eventually allowing page images captured with mobile devices in rare archives to be used as sources.
+
+The pipeline imports the page images and XML-derived data, persists the page, region, and line-level geometry and text as machine-operable objects to support a variety of functions for data cleaning and text processing. End-user-facing interfaces are built downstream of the processed data as tools for historians to carry out research tasks more efficiently.
+The modular approach allows the upstream (computer vision), data workbench, and downstream (tools for historian use cases) to each adapt, evolve, and improve over time at their own pace. Each intermediary component can be switched in and out while remaining inter-operable.
+Integrated platforms such as \textit{Transkribus}~\cite{kahle2017transkribus} make computer vision models replaceable and support data import and export based on standard formats within a transcription environment but lack such an extensive level of flexibility end-to-end.
+
+Similarly, the modular design of the data workbench for cleaning and enriching the ingested data allows the workflow to be adapted for different needs. For a critical edition of Hume's \textit{History of England}, the required threshold of accuracy is very high, the text needs to be as close to 100-percent correct as practical, whereas, for explorative research questions in digital humanities, the error tolerance may be higher, since the aim is to gain overall quantitative insights (\textit{e.g.} "how was the spelling of certain words changed over time"). The modular approach allows the data preparation to be done by NLP techniques and heuristics, or by human annotation, or a mixture of both. Each component sits on a graph, with input from upstream components and output to downstream components, both as inter-operable and version-able assets. If automatic OCR-text correction is adequate for the research question at hand, or, as technology improves, an option becomes sufficiently accurate, it can be swapped in immediately to make use of that development.
+
+For downstream use cases, the same principle applies. Different research questions call for different tools and techniques. Some scholars are interested in the "overlaps" of text segments across books, hinting at text reuse phenomena, while other scholars are interested in the "gaps" where changes were introduced, potentially reflecting editorial intent in intellectual history. Built on inter-operable data as digital objects, new tools can be quickly designed, tested, implemented, and adapted in an iterative fashion to suit and respond to scholars' needs as those become articulated in close collaboration between technical development and domain experts in the humanities. 
+
+Furthermore, in the age of agentic AI, machines are becoming increasingly capable of writing and running code against the data for analysis, opening possibilities for translating research questions in the medium of natural language into automated data science plumbing and executed scripts, which can be spec-driven, versioned, and debuggable at a granular level, shared as reusable, adaptable, reproducible, explainable routines (themselves being modular components) in the spirit of open science, not only making digital humanities techniques accessible to a much broader audience, but also bringing about the computational future of humanities research, where the repetitive steps are automated and applied laterally to different materials, or longitudinally to updated data sources, to instantly arrive at renewed findings and insights.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=\textwidth]{screenshot-hume.png}
+  \caption{A screenshot of the edition comparison tool which presents candidate sites of variation within a selected paragraph for historians to inspect textual changes along with the corresponding facsimile evidence in each edition.}
+  \Description{A cropped screenshot of the edition comparison tool, showing a paragraph with sites of textual variation.}
+  \label{fig:variation-site}
+\end{figure*}
+
+\section{Results: Edition Reader Workflow}
+The prototype implementation, the Edition Reader, currently supports the end-to-end workflow from page data import to examining textual differences across editions. The data workbench and editorial review tools are used by annotators and expert historians for the preparation of a critical edition of \textit{Hume's History of England}, a sizeable work spanning six to eight volumes and up to fourteen included editions with printed variants.
+
+Table~\ref{tab:pipeline-stages} summarises the stages from upstream page data through to customised tools for historian review.
+
+\textbf{Ingest and inspection.}
+Page images are sourced from McGill's library (page photographs) through the Internet Archive or from Gale's Eighteenth Century Collections Online (ECCO) archive (digitised microfilms). The image quality is mostly usable, although it may vary significantly across other sources and projects. The CV components produce one XML file for each page containing the layout and OCR data.
+
+The imported data model keeps pages, layout regions, text line geometry, and the OCR text of each line as relational objects, along with annotation history (edits by annotators during the correction stage). Users can examine the pages of each edition as a page image overlaid with the geometry (bounding boxes) of detected regions (paragraph, footnote, heading, page number, marginalia, and so on) and text lines within paragraphs, along with the OCR text.
+
+\textbf{Data correction.}
+Depending on scan quality and the CV model, a volume can contain hundreds of missing or misread lines that must be corrected to ensure accurate text comparison results downstream. Thus, after data import, annotators inspect and correct the geometry and text for each page.
+
+\textbf{Structural alignment.}
+For editions to be comparable, landmarks must be assigned to the text lines so that they are nested in a logical structure of chapters, sections, and paragraphs. Each unit is an abstract entity within the work that manifests as facsimile artefacts of different blocks of lines on different pages depending on the edition and formatting. The corresponding block in each edition must be aligned and linked to the logical structure so that historians can compare the "same" passage like-for-like across editions.
+
+The segmentation of the units is done with an automated first-pass using heuristics: for example, a paragraph always starts on a new line and the first word is typically in all-caps, which is detectable in the OCR text; sections have a few lines' distance of vertical gaps between them, and sometimes have section headings; chapters always start on a new page which features a table of contents region. Specific rules can be tweaked to accommodate the print-setting conventions of different editions. The structural alignment is then verified by annotators to fix edge cases. Future work may add string alignment techniques (\textit{e.g.}\ Passim~\cite{smith2015reprinted}) to supplement the mapping by matching up text blocks based on content or to introduce more granular units such as sentences.
+
+\begin{table*}[!t]
+  \caption{Edition Reader pipeline stages and their role in critical-edition preparation.}
+  \label{tab:pipeline-stages}
+  \begin{tabular}{@{}>
+{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.35\textwidth}>{\raggedright\arraybackslash}p{0.35\textwidth}@{}}
+    \toprule
+    Stage & Output & Scholarly purpose \\
+    \midrule
+    Upstream OCR/CV & Page-level XML with geometry and text & Traceable facsimile evidence \\
+    Data import & Editable page, region, line, and text records & Stable working corpus \\
+    Correction & Verified geometry and copy text & High accuracy for text comparison \\
+    Landmarks & Comparable structural units & Logical alignment across editions \\
+    Comparison & Candidate sites of variation & Historian review and interpretation \\
+    Back-linking & Text segment to facsimile box & Bibliographical provenance \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\textbf{Critical apparatus.}
+Once comparable units are aligned, the text within the comparable leaf-node is post-processed (\textit{e.g.} dropping end-of-line hyphens) to join the lines into a flat string. The text is then automatically compared across editions, generally with an edition (namely 1778) as the base or lemma edition against other editions, producing a list of diffs between the strings, corresponding to editorial changes of insertion, deletion, mutation, and so on. The diffs are then grouped into sites of variation if they are further apart rather than adjacent words. This produces a comprehensive list of textual changes for scholars to review. Figure~\ref{fig:variation-site} shows an example.
+
+The sites of variation are pre-stored and indexed, and potentially auto-classified, to allow searching and filtering, for example, when the historian wants to explore the "big changes" first or to examine a particular case of typographical changes. The tools preserve all the differences, down to each inserted or removed letter or punctuation, to surface and present them and make it more efficient and convenient for review, while it is up to the historian to decide and interpret which variations are historically significant and whether they are authorial or accidental.
+
+\textbf{Traceability.}
+In addition to being able to browse through a specific set of changes easily and quickly, it is also very important for historians that the chain of provenance be preserved, that is, each segment in the digital text must be traced back to the facsimile evidence on a page as a set of bounding boxes in the page image for that page. The tools show these in parallel for text lines in each edition. This also supports historians in close-reading exercises where examining the context further up and down from the text segment is necessary to make an interpretation.
+
+\textbf{Reuse and dataset linking.}
+Since each stage of the pipeline, from import to downstream tools, consists of switchable components on a graph of data flow that can be branched, the corrected corpus with its annotation labour can be reused for future experiments and scholarly tasks. The cloud-hosted deployment also allows interface changes to be implemented quickly as project needs emerge.
+
+For example, Hume Texts Online~\cite{humetextsonline} publishes clean, machine-readable text of a widely read edition (basically the Liberty Fund edition) together with digitised footnotes; now having a corrected corpus available, it is possible to easily run tasks to investigate and summarise what editorial choices were made in that scholarly or diplomatic edition.
+
+\section{Discussion}
+The specific Hume corpus is distinctive in its size and complex publication history, but the workflow pattern is common: scan or collect page images, process them into machine-readable data, correct and structure the text, compare differences, and link the text segments back to the evidence.
+The same pipeline concept can generalise to other document-based projects in intellectual history; scholars interested in a particular author or work can source volumes to which they have access, and use the components and tools available, or adapt their own, to skip the laborious parts of the process, and get to the core of their intellectual work more quickly.
+
+\textbf{Limitations.}
+Upstream image quality, document extraction, and OCR performance affect downstream work.
+For a high-stakes scholarly project, the realistic goal is not to remove human intervention and efforts from the process, but to organise computational assistance so that historians spend less time on drudgery, and more time on interpretive work, which can now be made more efficient with data and tools.
+What is not a limitation is that the pipeline certainly does not replace historians: the exercise of scholarly judgement, making sense of text and history, will for the foreseeable future remain within the purview of human curiosity. In this sense, the Edition Reader is best understood as a proof-of-concept for infrastructure and for a scholarly method for research that can generalise beyond a single author, work, or archive.
+
+\section{Conclusion}
+Hume's \textit{History of England} case shows that a modular approach to historical document digitisation and research tooling offers benefits that expand the capability, reach, and scope of historians preparing for a critical edition. OCR, layout detection, and NLP methods advance quickly; a pipeline organised around switchable components can adopt improved upstream outputs without the overhead of re-implementing the plumbing to serve downstream utilities. The Edition Reader's contribution is to demonstrate that the pipeline concept can be implemented in a real project of scale and scholarly significance.
+
+\section*{Reproducibility, Ethics, and Privacy}
+This paper illustrates the conceptual specifications of digital infrastructure. Code for the implemented prototype is available for reference to researchers applying the design to digital humanities projects.
+Facsimile materials of printed documents may be in public domain or under separate licenses. Users of this pipeline will source their own materials.
+Machine intelligence was used in templating, formatting, and stylistic corrections. All submitted text has been manually verified.
+The work concerns digitised historical publications; human-factor and user experience studies are not included.
+
+\begingroup
+\setlength{\bibsep}{0pt plus 0.3\baselineskip}
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+\endgroup
+
+\end{document}
